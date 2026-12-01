@@ -104,23 +104,25 @@ export const fetchAllSiteHealth = async (): Promise<Map<string, SiteHealth>> => 
   return map;
 };
 
-/** EOD takes precedence while a store is outside its scheduled alert window. */
+const applyMaintenanceStatus = (health: SiteHealth | undefined, status: SiteStatus): SiteStatus =>
+  health?.maintenance && status === 'Down' ? 'EOD / Maintenance' : status;
+
+/** EOD is shown only when the underlying store status is Down. */
 export const deriveStatus = (h: SiteHealth | undefined): SiteStatus => {
-  if (h?.maintenance) return 'EOD / Maintenance';
-  if (!h || h.up === null) return 'Down';
-  if (!h.up) return 'Down';
+  if (!h || h.up === null) return applyMaintenanceStatus(h, 'Down');
+  if (!h.up) return applyMaintenanceStatus(h, 'Down');
   const registerStatuses = Object.values(h.registerStatuses || {});
   const allRegistersDown =
     registerStatuses.length > 0 &&
     registerStatuses.every((registerStatus) => registerStatus === 'Down');
   const someRegistersDown = registerStatuses.some((registerStatus) => registerStatus === 'Down');
-  if (allRegistersDown) return 'Down';
+  if (allRegistersDown) return applyMaintenanceStatus(h, 'Down');
   if (someRegistersDown) return 'Warning';
   const resourceDown =
     (h.cpu ?? 0) >= CFG.resourceDownPct ||
     (h.memory ?? 0) >= CFG.resourceDownPct ||
     (h.disk ?? 0) >= CFG.resourceDownPct;
-  if (h.registersDown || resourceDown) return 'Down';
+  if (h.registersDown || resourceDown) return applyMaintenanceStatus(h, 'Down');
   const anyServiceDown = registerStatuses.length === 0 && Object.values(h.services).some((v) => !v);
   if (anyServiceDown) return 'Warning';
   const hot =
@@ -132,7 +134,7 @@ export const deriveStatus = (h: SiteHealth | undefined): SiteStatus => {
 
 export const deriveFilterStatuses = (h: SiteHealth | undefined): SiteStatus[] => {
   const status = deriveStatus(h);
-  if (h?.maintenance) return [status];
+  if (h?.maintenance && status === 'EOD / Maintenance') return [status];
   if (!h || h.up === null) return ['Down'];
   const registerStatuses = Object.values(h.registerStatuses || {});
   const anyRegisterDown =
@@ -168,9 +170,8 @@ export const deriveFilterStatuses = (h: SiteHealth | undefined): SiteStatus[] =>
 
 /** Enterprise health ignores resource thresholds and uses operational register/service signals only. */
 export const deriveEnterpriseStatus = (h: SiteHealth | undefined): SiteStatus => {
-  if (h?.maintenance) return 'EOD / Maintenance';
-  if (!h || h.up === null) return 'Down';
-  if (!h.up) return 'Down';
+  if (!h || h.up === null) return applyMaintenanceStatus(h, 'Down');
+  if (!h.up) return applyMaintenanceStatus(h, 'Down');
 
   const operationalStatuses = h.operationalRegisterStatuses
     ? Object.values(h.operationalRegisterStatuses)
@@ -178,7 +179,7 @@ export const deriveEnterpriseStatus = (h: SiteHealth | undefined): SiteStatus =>
   const allRegistersDown =
     operationalStatuses.length > 0 && operationalStatuses.every((status) => status === 'Down');
   if (allRegistersDown || (!h.operationalRegisterStatuses && h.registersDown)) {
-    return 'Down';
+    return applyMaintenanceStatus(h, 'Down');
   }
   if (
     operationalStatuses.some((status) => status === 'Down') ||
@@ -212,8 +213,10 @@ export const buildSiteRecords = (
     return {
       ...s,
       health: siteHealth,
-      status: deriveStatus(siteHealth),
-      filterStatuses: deriveFilterStatuses(siteHealth),
+      // Catalog deactivation takes precedence over live telemetry and the new
+      // store-hours EOD calculation. Keep raw health available for Active sites.
+      status: s.active === false ? 'Inactive' : deriveStatus(siteHealth),
+      filterStatuses: s.active === false ? ['Inactive' as SiteStatus] : deriveFilterStatuses(siteHealth),
     };
   });
   return { records, sampleMetrics };

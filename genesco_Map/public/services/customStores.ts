@@ -8,7 +8,7 @@ export interface CustomStore extends SiteLocation {
   createdAt?: string;
   updatedAt?: string;
 }
-export type StoreFields = SiteLocation;
+export type StoreFields = Pick<SiteLocation, 'siteId' | 'name' | 'address' | 'city' | 'state' | 'zip' | 'lat' | 'lon' | 'active'>;
 export interface CustomStoreClient {
   list: () => Promise<CustomStore[]>;
   add: (store: StoreFields) => Promise<CustomStore>;

@@ -230,6 +230,18 @@ describe('deriveStatus resource thresholds', () => {
     expect(deriveEnterpriseFilterStatuses(records.health)).toEqual(['EOD / Maintenance']);
   });
 
+  it('preserves the health status when maintenance is active but the store is not Down', () => {
+    const healthyMaintenance = createHealth({ maintenance: true });
+    const warningMaintenance = createHealth({ maintenance: true, registersDegraded: true });
+
+    expect(deriveStatus(healthyMaintenance)).toBe('Up');
+    expect(deriveFilterStatuses(healthyMaintenance)).toEqual(['Up']);
+    expect(deriveStatus(warningMaintenance)).toBe('Warning');
+    expect(deriveFilterStatuses(warningMaintenance)).toEqual(['Warning']);
+    expect(deriveEnterpriseStatus(warningMaintenance)).toBe('Up');
+    expect(deriveEnterpriseFilterStatuses(warningMaintenance)).toEqual(['Up']);
+  });
+
   describe('Enterprise status thresholds', () => {
     const createHealth = (overrides: Partial<SiteHealth> = {}): SiteHealth => ({
       up: true,

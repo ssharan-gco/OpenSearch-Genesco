@@ -1,6 +1,7 @@
 import { randomBytes } from 'crypto';
 import { schema } from '@osd/config-schema';
 import { IRouter } from '../../../../src/core/server';
+import { canCurrentUserManageStores } from '../storeAdmin';
 
 /** The store catalog is the ONLY live source for map locations in DEV/PROD. */
 const STORES_INDEX = 'genesco-stores';
@@ -25,6 +26,7 @@ interface StoreFields {
   zip: string;
   lat: number;
   lon: number;
+  active?: boolean;
 }
 const storeFieldsSchema = schema.object({
   siteId: schema.string(),
@@ -35,6 +37,7 @@ const storeFieldsSchema = schema.object({
   zip: schema.string(),
   lat: schema.number(),
   lon: schema.number(),
+  active: schema.maybe(schema.boolean()),
 });
 const validateStore = (raw: StoreFields): { store?: StoreFields; error?: string } => {
   const store = {
@@ -46,6 +49,8 @@ const validateStore = (raw: StoreFields): { store?: StoreFields; error?: string 
     zip: raw.zip.trim(),
     lat: raw.lat,
     lon: raw.lon,
+    // Older callers omit the flag: do not silently reactivate an existing store.
+    ...(raw.active === undefined ? {} : { active: raw.active }),
   };
   if (!/^\d{4,6}$/.test(store.siteId)) return { error: 'Store number must be 1–6 digits' };
   if (!store.name || store.name.length > 160) return { error: 'Store name must be 1–160 characters' };
@@ -71,6 +76,14 @@ const apiError = (response: any, action: string, error: any) => {
 };
 
 export function registerCustomStoresRoutes(router: IRouter) {
+  // The map can read store records normally; only the signed-in admin can open
+  // the management UI or invoke store mutations. Do not trust client-side roles.
+  router.get(
+    { path: '/api/genesco_map/store_management_access', validate: false },
+    async (context, _request, response) =>
+      response.ok({ body: { canManageStores: await canCurrentUserManageStores(context) } })
+  );
+
   router.get(
     { path: '/api/genesco_map/stores', validate: false },
     async (context, _request, response) => {
@@ -107,6 +120,9 @@ export function registerCustomStoresRoutes(router: IRouter) {
   router.post(
     { path: '/api/genesco_map/stores', validate: { body: storeFieldsSchema } },
     async (context, request, response) => {
+      if (!(await canCurrentUserManageStores(context))) {
+        return response.customError({ statusCode: 403, body: 'Only the admin user can manage stores.' });
+      }
       const checked = validateStore(request.body);
       if (!checked.store) return response.badRequest({ body: checked.error || 'Invalid store' });
       try {
@@ -114,7 +130,7 @@ export function registerCustomStoresRoutes(router: IRouter) {
         await ensureCatalog(client); // Only the migration tool creates the catalog.
         const recordId = `manual-${randomBytes(16).toString('hex')}`;
         const now = new Date().toISOString();
-        const record = { ...checked.store, recordId, origin: 'manual', createdAt: now, updatedAt: now };
+        const record = { ...checked.store, active: checked.store.active !== false, recordId, origin: 'manual', createdAt: now, updatedAt: now };
         await client.index({
           index: STORES_INDEX,
           id: recordId,
@@ -138,6 +154,9 @@ export function registerCustomStoresRoutes(router: IRouter) {
       },
     },
     async (context, request, response) => {
+      if (!(await canCurrentUserManageStores(context))) {
+        return response.customError({ statusCode: 403, body: 'Only the admin user can manage stores.' });
+      }
       const recordId = request.params.recordId;
       if (!ID_FORMAT.test(recordId)) return response.badRequest({ body: 'Invalid store record ID' });
       const checked = validateStore(request.body);
@@ -166,6 +185,9 @@ export function registerCustomStoresRoutes(router: IRouter) {
       validate: { params: schema.object({ recordId: schema.string() }) },
     },
     async (context, request, response) => {
+      if (!(await canCurrentUserManageStores(context))) {
+        return response.customError({ statusCode: 403, body: 'Only the admin user can manage stores.' });
+      }
       const recordId = request.params.recordId;
       if (!ID_FORMAT.test(recordId)) return response.badRequest({ body: 'Invalid store record ID' });
       try {

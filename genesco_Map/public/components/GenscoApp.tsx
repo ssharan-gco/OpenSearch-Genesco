@@ -13,7 +13,6 @@ import { getStoreMapKey } from '../lib/storeMapKey';
 import { createOsSearch } from '../services/searchClient';
 import { createRegisterNotesClient } from '../services/registerNotes';
 import { createCustomStoreClient } from '../services/customStores';
-import { CustomStoreManager } from './CustomStoreManager';
 import { useWeatherAlerts } from '../hooks/useWeatherAlerts';
 import { DASHBOARD_AUTO_REFRESH_MS } from '../lib/autoRefresh';
 import { WeatherAlertsPanel } from './WeatherAlertsPanel';
@@ -25,6 +24,7 @@ import { BrandFilterPanel } from './BrandFilterPanel';
 import { StateFilterDropdown } from './state_filter_dropdown';
 import { RegionFilterDropdown } from './region_filter_dropdown';
 import { DetailPanel } from './detail/DetailPanel';
+import { InactiveStoreDetail } from './detail/InactiveStoreDetail';
 
 const detectSystemTimeZone = () => {
   const systemTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -36,12 +36,15 @@ const detectSystemTimeZone = () => {
 const GenscoAppContent = ({ notifications, http, navigation }: GenscoAppDeps) => {
   const history = useHistory();
   const location = useLocation();
-  // Dedicated IT management page. The map and its polling are suspended here.
   const managingStores = location.pathname.replace(/\/$/, '') === '/stores';
+
+  // Store management is disabled in the UI, including direct navigation.
+  useEffect(() => {
+    if (managingStores) history.replace('/');
+  }, [managingStores, history]);
   const osSearch = useRef(createOsSearch(http)).current;
   const registerNotesClient = useRef(createRegisterNotesClient(http)).current;
   const customStoreClient = useRef(createCustomStoreClient(http)).current;
-  const [customStoreRevision, setCustomStoreRevision] = useState(0);
   const onRegisterMetricsError = useCallback(
     (error: Error) =>
       notifications.toasts.addError(error, { title: 'Failed to load live register metrics' }),
@@ -149,6 +152,13 @@ const GenscoAppContent = ({ notifications, http, navigation }: GenscoAppDeps) =>
     () => getSiteFilterCounts(allSites, brandFilters, search, stateFilter, regionFilter),
     [allSites, brandFilters, search, stateFilter, regionFilter]
   );
+  // An inactive-filter selection should not leave an empty map when the last
+  // inactive store is reactivated (or other filters hide every inactive site).
+  useEffect(() => {
+    if (statusFilter === 'Inactive' && !(statusCounts.Inactive > 0)) {
+      setStatusFilter('All');
+    }
+  }, [statusFilter, statusCounts.Inactive]);
 
   // Fill exactly the viewport space below the (variable-height) OSD header.
   const rootRef = useRef<HTMLDivElement>(null);
@@ -197,9 +207,7 @@ const GenscoAppContent = ({ notifications, http, navigation }: GenscoAppDeps) =>
     enabled: !managingStores,
   });
 
-  /* ── MAP DATA: automatic polling only while the map view is active.
-     Custom-store mutations trigger a one-off background reload without
-     re-mounting the store management dialog. */
+  /* ── MAP DATA: automatic polling only while the map view is active. */
   useEffect(() => {
     if (selectedSiteId !== null || managingStores) return;
     let cancelled = false;
@@ -245,7 +253,7 @@ const GenscoAppContent = ({ notifications, http, navigation }: GenscoAppDeps) =>
       window.clearInterval(timer);
       document.removeEventListener('visibilitychange', onVisible);
     };
-  }, [osSearch, notifications, customStoreClient, customStoreRevision, selectedSiteId, managingStores]);
+  }, [osSearch, notifications, customStoreClient, selectedSiteId, managingStores]);
 
   // Store-detail metrics and incident editors refresh ONLY on the user's manual
   // Refresh action or when the selected range changes. Do not interrupt typing.
@@ -272,13 +280,6 @@ const GenscoAppContent = ({ notifications, http, navigation }: GenscoAppDeps) =>
             useDefaultBehaviors={true}
           />
 
-          {managingStores ? (
-            <CustomStoreManager
-              client={customStoreClient}
-              onChanged={() => setCustomStoreRevision((revision) => revision + 1)}
-              onBack={() => history.push('/')}
-            />
-          ) : (
           <div className="sample-map-container dark" style={{ flex: 1, position: 'relative' }}>
             <div id="map" ref={mapContainerRef} />
             {usingSample && !loading && (
@@ -325,13 +326,7 @@ const GenscoAppContent = ({ notifications, http, navigation }: GenscoAppDeps) =>
               </div>
             </div>
 
-            {/* Store management is a dedicated IT route, not a map popup. */}
             <div className="genesco-it-bottom-left-stack">
-              {!selectedSiteId && (
-                <button className="genesco-custom-launch" type="button" onClick={() => history.push('/stores')}>
-                  <span aria-hidden="true">＋</span> Manage Stores
-                </button>
-              )}
               <WeatherAlertsPanel
                 alerts={weatherAlerts}
                 loading={weatherLoading}
@@ -368,7 +363,11 @@ const GenscoAppContent = ({ notifications, http, navigation }: GenscoAppDeps) =>
               </div>
             )}
 
-            {selectedSite && (
+            {selectedSite && selectedSite.active === false && (
+              <InactiveStoreDetail site={selectedSite} registerNotesClient={registerNotesClient}
+                onClose={() => setSelectedSiteId(null)} />
+            )}
+            {selectedSite && selectedSite.active !== false && (
               <DetailPanel
                 site={selectedSite}
                 timeWindow={selectedTimeWindow}
@@ -386,7 +385,6 @@ const GenscoAppContent = ({ notifications, http, navigation }: GenscoAppDeps) =>
               />
             )}
           </div>
-          )}
         </div>
       </I18nProvider>
   );

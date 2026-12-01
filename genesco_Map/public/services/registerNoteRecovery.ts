@@ -1,6 +1,7 @@
 import type { StoreRegister, StoreRegisterDashboard } from './registerMetrics';
 import type { RegisterNote, RegisterNotes } from './registerNotes';
 import { STORE_INCIDENT_SCOPE } from '../lib/storeIncident';
+import { INACTIVE_NOTE_PREFIX } from '../lib/inactiveStore';
 
 const normalizeNoteRegisterId = (id: string) => {
   const value = String(id).trim();
@@ -25,6 +26,8 @@ export const notesWithObservedRecovery = (
     ])
   );
   return Object.values(notes).filter((note) => {
+    // Catalog deactivation is administrative, not a register health incident.
+    if (note.registerId.startsWith(INACTIVE_NOTE_PREFIX)) return false;
     const savedMs = Date.parse(note.updatedAt);
     if (note.registerId === STORE_INCIDENT_SCOPE) {
       // Store fallback is only for periods with no identifiable register.
@@ -50,6 +53,7 @@ export const noteRecoveryWindow = (
   nowMs: number
 ): { fromMs: number; toMs: number } | null => {
   const savedAt = Object.values(notes)
+    .filter((note) => !note.registerId.startsWith(INACTIVE_NOTE_PREFIX))
     .map((note) => Date.parse(note.updatedAt))
     .filter((value) => Number.isFinite(value) && value <= nowMs);
   if (savedAt.length === 0) return null;

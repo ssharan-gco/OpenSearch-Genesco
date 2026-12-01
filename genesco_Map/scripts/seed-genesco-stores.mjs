@@ -146,6 +146,7 @@ const mapping = {
       zip: { type: 'keyword' },
       lat: { type: 'double' },
       lon: { type: 'double' },
+      active: { type: 'boolean' },
       origin: { type: 'keyword' },
       createdAt: { type: 'date' },
       updatedAt: { type: 'date' },

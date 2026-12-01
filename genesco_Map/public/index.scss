@@ -1958,3 +1958,28 @@ body.gensco-header-brand-active .logoContainer::after {
   .genesco-custom-pagination > span { width: 100%; margin-left: 0; }
   .genesco-store-page-panel .genesco-custom-list-toolbar { align-items: stretch; }
 }
+
+/* IT-only inactive-store status / catalog edit. Not visible in USERS. */
+.genesco-store-active-toggle { display:flex; align-items:center; gap:12px; padding:14px 16px; margin:12px 0; border:1px solid #64748b; border-radius:10px; cursor:pointer; }
+.genesco-store-active-toggle input { width:20px; height:20px; flex:none; cursor:pointer; accent-color:#4f9d69; }
+.genesco-store-active-toggle span { display:flex; flex-direction:column; gap:4px; }
+.genesco-store-active-toggle small { opacity:.8; font-size:12px; }
+.genesco-store-state { display:inline-block; border-radius:100px; padding:3px 9px; font-weight:650; }
+.genesco-store-state.is-active { color:#22c55e; background:rgba(34,197,94,.13); }
+.genesco-store-state.is-inactive { color:#cbd5e1; background:rgba(148,163,184,.18); }
+.sample-map-container #detail-panel.genesco-inactive-detail { overflow-y:auto; }
+.sample-map-container #detail-panel.genesco-inactive-detail .dp-header { display:flex; flex-direction:row; align-items:center; justify-content:space-between; gap:16px; }
+.genesco-inactive-close { padding:8px 14px; border:1px solid #64748b; border-radius:8px; background:#263241; color:white; cursor:pointer; white-space:nowrap; }
+.genesco-inactive-content { padding:24px; display:flex; flex-direction:column; gap:22px; }
+.genesco-inactive-location { background:#1e293b; border-radius:12px; border:1px solid #475569; padding:20px; }
+.genesco-inactive-location h2 { margin:0 0 14px; font-size:19px; color:#fff; }
+.genesco-inactive-location dl { display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); margin:0; gap:16px; }
+.genesco-inactive-location dl div { display:flex; flex-direction:column; gap:4px; min-width:0; }
+.genesco-inactive-location dt { font-size:12px; color:#94a3b8; }
+.genesco-inactive-location dd { margin:0; color:#f1f5f9; word-break:break-word; }
+.genesco-inactive-state { border-left:4px solid #9ca3af; padding:16px; background:rgba(156,163,175,.13); color:#e2e8f0; font-size:16px; font-weight:600; }
+.genesco-inactive-notes { margin:0; }
+@media (max-width:650px) {
+  .sample-map-container #detail-panel.genesco-inactive-detail .dp-header { flex-direction:column; align-items:flex-start; }
+  .genesco-inactive-content { padding:12px; }
+}

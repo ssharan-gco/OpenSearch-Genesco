@@ -5,6 +5,7 @@ import { CFG, displayLabel, escapeHtml, pinSvg, STATUS_COLORS } from '../lib/con
 import { createPluginMap, destroyPluginMap } from '../lib/maplibreMap';
 import { getStoreMapKey } from '../lib/storeMapKey';
 import { STORE_INCIDENT_SCOPE } from '../lib/storeIncident';
+import { INACTIVE_NOTE_PREFIX } from '../lib/inactiveStore';
 import { createWeatherMapOverlay, WeatherOverlayController } from '../lib/weatherMapOverlay';
 import { WeatherAlert } from '../lib/weatherAlerts';
 import { SiteRecord, SiteStatus, StatusFilter } from '../lib/types';
@@ -71,7 +72,7 @@ const getRegisterPopupStatuses = (
     ...Object.keys(operational),
     ...Object.keys(healthStatuses),
     ...noDataIds,
-    ...Object.keys(notes).filter((id) => id !== STORE_INCIDENT_SCOPE).map(normalizeNoteRegisterId),
+    ...Object.keys(notes).filter((id) => id !== STORE_INCIDENT_SCOPE && !id.startsWith(INACTIVE_NOTE_PREFIX)).map(normalizeNoteRegisterId),
   ]);
   return Array.from(keys)
     .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))

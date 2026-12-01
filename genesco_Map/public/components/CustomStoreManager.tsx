@@ -12,10 +12,11 @@ type FormFields = {
   zip: string;
   lat: string;
   lon: string;
+  active: boolean;
 };
 type Tab = 'add' | 'view' | 'delete';
 const EMPTY_FORM: FormFields = {
-  siteId: '', name: '', address: '', city: '', state: '', zip: '', lat: '', lon: '',
+  siteId: '', name: '', address: '', city: '', state: '', zip: '', lat: '', lon: '', active: true,
 };
 const asForm = (s: CustomStore): FormFields => ({
   siteId: s.siteId,
@@ -26,6 +27,7 @@ const asForm = (s: CustomStore): FormFields => ({
   zip: s.zip,
   lat: String(s.lat),
   lon: String(s.lon),
+  active: s.active !== false,
 });
 const readableError = (error: any) =>
   error?.body?.message || error?.body?.error || error?.message || 'Request failed';
@@ -139,6 +141,7 @@ export function CustomStoreManager({
       zip: form.zip.trim(),
       lat,
       lon,
+      active: form.active,
     };
   };
 
@@ -226,6 +229,17 @@ export function CustomStoreManager({
                 {fields('lat', 'Latitude', { type: 'number', step: 'any', placeholder: 'e.g. 32.515' })}
                 {fields('lon', 'Longitude', { type: 'number', step: 'any', placeholder: 'e.g. -93.729' })}
               </div>
+              {editingId && (
+                <label className="genesco-store-active-toggle">
+                  <input type="checkbox" checked={form.active}
+                    onChange={(event) => { setForm((current) => ({ ...current, active: event.target.checked })); setError(''); setSuccess(''); }} />
+                  <span><strong>{form.active ? 'Active store' : 'Inactive store'}</strong>
+                    <small>{form.active
+                      ? 'Store appears normally on both IT and USERS maps.'
+                      : 'Grey pin and store-only incident view in IT; hidden completely from USERS.'}</small>
+                  </span>
+                </label>
+              )}
               <p className="genesco-custom-hint">Coordinates determine the pin location. Health and incident records continue to come from the existing telemetry and notes systems.</p>
               <div className="genesco-custom-actions">
                 {editingId && <button type="button" disabled={busy} onClick={() => { setEditingId(null); setForm(EMPTY_FORM); setError(''); }}>← Back to View Stores</button>}
@@ -271,6 +285,7 @@ export function CustomStoreManager({
                   <thead><tr>
                     <th scope="col">Store #</th>
                     <th scope="col">{tab === 'view' ? 'Edit' : 'Delete'}</th>
+                    <th scope="col">Status</th>
                     <th scope="col">Store Name</th>
                     <th scope="col">Brand</th>
                     <th scope="col">Address</th>
@@ -282,9 +297,9 @@ export function CustomStoreManager({
                     <th scope="col">Updated At</th>
                   </tr></thead>
                   <tbody>
-                    {loading ? <tr><td colSpan={11}>Loading indexed catalog…</td></tr>
-                      : stores.length === 0 ? <tr><td colSpan={11}>No indexed stores found. Seed the catalog before managing stores.</td></tr>
-                      : pageStores.length === 0 ? <tr><td colSpan={11}>No stores match your search and filters.</td></tr>
+                    {loading ? <tr><td colSpan={12}>Loading indexed catalog…</td></tr>
+                      : stores.length === 0 ? <tr><td colSpan={12}>No indexed stores found. Seed the catalog before managing stores.</td></tr>
+                      : pageStores.length === 0 ? <tr><td colSpan={12}>No stores match your search and filters.</td></tr>
                       : pageStores.map((store) => (
                         <tr key={store.recordId}>
                           <td><strong>{store.siteId}</strong></td>
@@ -300,6 +315,7 @@ export function CustomStoreManager({
                               </div>
                             )}
                           </td>
+                          <td><span className={`genesco-store-state ${store.active === false ? 'is-inactive' : 'is-active'}`}>{store.active === false ? 'Inactive' : 'Active'}</span></td>
                           <td className="genesco-custom-name-cell">{store.name}</td>
                           <td>{getCatalogBrandLabel(store)}</td>
                           <td className="genesco-custom-address-cell">{store.address}</td>

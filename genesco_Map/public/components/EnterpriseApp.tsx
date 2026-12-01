@@ -64,7 +64,7 @@ export const EnterpriseApp = ({ basename, notifications, http, navigation }: Gen
         const { records, sampleSites: sample, sampleMetrics: metricsAreSample } =
           await fetchSiteRecords(osSearch, customStoreClient);
         if (cancelled) return;
-        setAllSites(records);
+        setAllSites(records.filter((site) => site.active !== false));
         setSampleSites(sample);
         setSampleMetrics(metricsAreSample);
         errorReported = false;
