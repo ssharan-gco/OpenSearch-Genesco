@@ -1,14 +1,16 @@
 # genesco_Map — Gensco map plugin for OpenSearch Dashboards 3.8
 
 A minimal, self-contained OSD plugin that keeps the original **Support Operations** entry under
-the **MAP** section of the side nav, and adds **Executive View** as a second entry.
-**Support Operations** opens the original detailed map; **Executive View** opens a separate enterprise
+the **MAP** section of the side nav, and adds **Business View** as a second entry.
+**Support Operations** opens the original detailed map; **Business View** opens a separate enterprise
 store-health view with network KPIs, store pins, search and status/brand filters. Enterprise
 map pins use the same indexed coordinates and responsive, zoom-scaled sizing as the original
 map, including for Alaska and Hawaii. Both maps open focused on the contiguous U.S. as in the
 overview image; stores outside that initial viewport remain at their indexed locations and can
 be reached by panning. Clicking an enterprise pin opens a compact popup with the store's current
 status, resource readings, and service health.
+
+Users with the `Business_Users` role see only **Business View** in the sidenav.
 
 Store locations are read from OpenSearch and current health from VictoriaMetrics. If either
 backend is unavailable, the view identifies when sample locations or health are being shown.
@@ -179,7 +181,7 @@ yarn start --no-base-path
 ```
 
 Open http://localhost:5601 → side nav **MAP → Support Operations** for the original detailed map, or
-**MAP → Executive View** for the enterprise view. OpenSearch requests use
+**MAP → Business View** for the enterprise view. OpenSearch requests use
 the configured `opensearch.hosts` value (the repository config defaults to
 `http://localhost:9200`), and VictoriaMetrics requests use the plugin's server-side proxy
 configured by `sample_map.victoriaMetricsUrl` (default `http://P01-wa-obs-01:8428`).
@@ -323,7 +325,7 @@ Assumes OSD is installed from the Windows zip distribution, e.g. in
    First start after an install can take a little longer.
 
 7. **Verify**: open `http://<server>:5601` → side nav **MAP → Support Operations** or
-   **MAP → Executive View**. If the browser shows an
+   **MAP → Business View**. If the browser shows an
    old version, do a hard reload (Ctrl+F5).
 
 8. **Seed demo data** (optional) from any machine that can reach OpenSearch / VictoriaMetrics —

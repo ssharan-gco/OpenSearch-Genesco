@@ -1,4 +1,4 @@
-import { canCurrentUserManageStores } from './storeAdmin';
+import { canCurrentUserManageStores, currentUserHasRole } from './storeAdmin';
 
 const contextFor = (request: () => Promise<unknown>) => ({
   core: { opensearch: { client: { asCurrentUser: { transport: { request } } } } },
@@ -10,6 +10,20 @@ describe('Server-side admin guard for store writes', () => {
     expect(await canCurrentUserManageStores(contextFor(request))).toBe(true);
     expect(request).toHaveBeenCalledWith({
       method: 'GET', path: '/_plugins/_security/authinfo',
+    });
+  });
+
+  describe('Current user role check', () => {
+    test('matches roles from the current user auth info', async () => {
+      const request = async () => ({ body: { backend_roles: ['Business_Users'] } });
+      expect(await currentUserHasRole(contextFor(request), 'Business_Users')).toBe(true);
+    });
+
+    test('denies access when auth info cannot be retrieved', async () => {
+      const request = async (): Promise<unknown> => {
+        throw new Error('Security unavailable');
+      };
+      expect(await currentUserHasRole(contextFor(request), 'Business_Users')).toBe(false);
     });
   });
 
