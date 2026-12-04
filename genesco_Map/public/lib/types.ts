@@ -1,10 +1,10 @@
 import { CoreStart } from '../../../../src/core/public';
 import { NavigationPublicPluginStart } from '../../../../src/plugins/navigation/public';
 
-export type SiteStatus = 'Up' | 'Down' | 'Warning' | 'Registers Down' | 'EOD / Maintenance';
+export type SiteStatus = 'Up' | 'Down' | 'Warning' | 'Registers Down' | 'EOD / Maintenance' | 'Inactive';
 export type StatusFilter = 'All' | SiteStatus;
 
-/** Static site info (from the sites index). */
+/** Store location metadata from the genesco-stores index. */
 export interface SiteLocation {
   siteId: string;
   name: string;
@@ -14,6 +14,10 @@ export interface SiteLocation {
   zip: string;
   lat: number;
   lon: number;
+  /** Missing in older indexed documents: treated as Active. */
+  active?: boolean;
+  /** Indexed location identifier; unique even when store numbers are repeated. */
+  recordId?: string;
 }
 
 /** Latest health snapshot for a site (from VictoriaMetrics instant queries). */
