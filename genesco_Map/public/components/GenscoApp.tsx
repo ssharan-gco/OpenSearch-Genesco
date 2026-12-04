@@ -12,7 +12,7 @@ import { resolveTimeWindow } from '../lib/timeRange';
 import { getStoreMapKey } from '../lib/storeMapKey';
 import { createOsSearch } from '../services/searchClient';
 import { createRegisterNotesClient } from '../services/registerNotes';
-import { createCustomStoreClient } from '../services/customStores';
+import { checkStoreManagementAccess, createCustomStoreClient } from '../services/customStores';
 import { useWeatherAlerts } from '../hooks/useWeatherAlerts';
 import { DASHBOARD_AUTO_REFRESH_MS } from '../lib/autoRefresh';
 import { WeatherAlertsPanel } from './WeatherAlertsPanel';
@@ -25,6 +25,7 @@ import { StateFilterDropdown } from './state_filter_dropdown';
 import { RegionFilterDropdown } from './region_filter_dropdown';
 import { DetailPanel } from './detail/DetailPanel';
 import { InactiveStoreDetail } from './detail/InactiveStoreDetail';
+import { CustomStoreManager } from './CustomStoreManager';
 
 const detectSystemTimeZone = () => {
   const systemTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -37,14 +38,36 @@ const GenscoAppContent = ({ notifications, http, navigation }: GenscoAppDeps) =>
   const history = useHistory();
   const location = useLocation();
   const managingStores = location.pathname.replace(/\/$/, '') === '/stores';
-
-  // Store management is disabled in the UI, including direct navigation.
-  useEffect(() => {
-    if (managingStores) history.replace('/');
-  }, [managingStores, history]);
   const osSearch = useRef(createOsSearch(http)).current;
   const registerNotesClient = useRef(createRegisterNotesClient(http)).current;
   const customStoreClient = useRef(createCustomStoreClient(http)).current;
+  const [canManageStores, setCanManageStores] = useState<boolean | null>(null);
+  const [storeCatalogRevision, setStoreCatalogRevision] = useState(0);
+
+  useEffect(() => {
+    let cancelled = false;
+    checkStoreManagementAccess(http)
+      .then((allowed) => {
+        if (!cancelled) setCanManageStores(allowed);
+      })
+      .catch((cause) => {
+        if (!cancelled) {
+          setCanManageStores(false);
+          const error = cause instanceof Error ? cause : new Error(String(cause));
+          notifications.toasts.addError(error, {
+            title: 'Unable to verify store management access',
+          });
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [http, notifications]);
+
+  useEffect(() => {
+    if (managingStores && canManageStores === false) history.replace('/');
+  }, [canManageStores, managingStores, history]);
+
   const onRegisterMetricsError = useCallback(
     (error: Error) =>
       notifications.toasts.addError(error, { title: 'Failed to load live register metrics' }),
@@ -253,13 +276,55 @@ const GenscoAppContent = ({ notifications, http, navigation }: GenscoAppDeps) =>
       window.clearInterval(timer);
       document.removeEventListener('visibilitychange', onVisible);
     };
-  }, [osSearch, notifications, customStoreClient, selectedSiteId, managingStores]);
+  }, [
+    osSearch,
+    notifications,
+    customStoreClient,
+    selectedSiteId,
+    managingStores,
+    storeCatalogRevision,
+  ]);
 
   // Store-detail metrics and incident editors refresh ONLY on the user's manual
   // Refresh action or when the selected range changes. Do not interrupt typing.
 
   const selectedSite = allSites.find((s) => getStoreMapKey(s) === selectedSiteId) || null;
   const usingSample = sampleSites || sampleMetrics;
+
+  if (managingStores) {
+    return (
+      <I18nProvider>
+        <div
+          ref={rootRef}
+          style={{
+            display: 'flex',
+            flexDirection: 'column',
+            width: '100%',
+            height: rootHeight,
+            minHeight: 0,
+            overflow: 'hidden',
+          }}
+        >
+          <navigation.ui.TopNavMenu
+            appName={PLUGIN_ID}
+            showSearchBar={false}
+            useDefaultBehaviors={true}
+          />
+          {canManageStores ? (
+            <CustomStoreManager
+              client={customStoreClient}
+              onChanged={() => setStoreCatalogRevision((revision) => revision + 1)}
+              onBack={() => history.replace('/')}
+            />
+          ) : canManageStores === null ? (
+            <main className="genesco-store-page" role="status">
+              Checking store management access…
+            </main>
+          ) : null}
+        </div>
+      </I18nProvider>
+    );
+  }
 
   return (
     <I18nProvider>
@@ -327,6 +392,15 @@ const GenscoAppContent = ({ notifications, http, navigation }: GenscoAppDeps) =>
             </div>
 
             <div className="genesco-it-bottom-left-stack">
+              {canManageStores && (
+                <button
+                  type="button"
+                  className="genesco-custom-launch"
+                  onClick={() => history.push('/stores')}
+                >
+                  Manage Stores
+                </button>
+              )}
               <WeatherAlertsPanel
                 alerts={weatherAlerts}
                 loading={weatherLoading}
