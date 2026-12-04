@@ -240,7 +240,7 @@ export function useGenscoMap({
       weatherOverlayRef.current = createWeatherMapOverlay(map);
       weatherOverlayRef.current.update(weatherAlertsRef.current, allRef.current, showWeatherRef.current);
       if (weatherFocusRef.current) weatherOverlayRef.current.focus(weatherFocusRef.current);
-      syncMarkersIfChanged(map, filteredRef.current);
+      syncMarkers(map, filteredRef.current);
       map.on('zoom', () => updateMarkerSizes(map));
       fitDefaultView(map);
     });
