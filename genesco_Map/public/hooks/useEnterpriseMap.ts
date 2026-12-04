@@ -70,7 +70,7 @@ const buildHealthPopup = (
   const registerStatuses = getRegisterPopupStatuses(site);
   const registers =
     registerStatuses.length === 0
-      ? `<div class="enterprise-health-popup__register"><span>Register status</span><strong class="unknown">${!site.health.operationalRegisterStatuses && site.health.registersDown ? 'Down' : 'No data'}</strong></div>`
+      ? `<div class="enterprise-health-popup__register"><span>Register status</span><strong class="${fallbackRegisterStatus === 'Up' ? 'up' : 'unknown'}">${fallbackRegisterStatus}</strong></div>`
       : registerStatuses
           .map(([register, registerStatus]) => {
             const statusClass = registerStatus.toLowerCase();
@@ -115,6 +115,7 @@ const buildHealthPopup = (
     `<div class="enterprise-health-popup__registers">` +
     `<div class="enterprise-health-popup__registers-title">Register status</div>` +
     registers +
+    storeInfo +
     `</div>` +
     `</div>`
   );
@@ -142,6 +143,8 @@ export function useEnterpriseMap({
   weatherFocusRef.current = focusedWeatherAlertId;
   const popupRef = useRef<Popup | null>(null);
   const markersRef = useRef<Map<string, Marker>>(new Map());
+  const markerSignatureRef = useRef('');
+  const lastSearchFocusRef = useRef('');
   const allRef = useRef(allSites);
   allRef.current = allSites;
   const filteredRef = useRef(filteredSites);
@@ -206,6 +209,7 @@ export function useEnterpriseMap({
       element.style.padding = '0';
       element.style.lineHeight = '0';
       element.innerHTML = pinSvg(STATUS_COLORS[displayedStatus] || STATUS_COLORS.Down);
+      const siteKey = getStoreMapKey(site);
       element.addEventListener('click', (event) => {
         event.stopPropagation();
         popupRef.current?.remove();
@@ -274,6 +278,19 @@ export function useEnterpriseMap({
     updateMarkerSizes(map);
   };
 
+  // Polling should not tear down the pins or close open popups unless the
+  // displayed store/register statuses actually change.
+  const syncMarkersIfChanged = (map: Maplibre, sites: SiteRecord[], all: SiteRecord[]) => {
+    const signature = sites.map((site) =>
+      `${getStoreMapKey(site)}:${site.status}:${getDisplayedStatus(site)}:` +
+      JSON.stringify(site.health.registerStatuses || {}) + ':' +
+      JSON.stringify(site.health.operationalRegisterStatuses || {})
+    ).join('|');
+    if (markerSignatureRef.current === signature) return;
+    markerSignatureRef.current = signature;
+    syncMarkers(map, sites, all);
+  };
+
   const resetMapView = () => {
     const map = mapRef.current;
     const home = homeRef.current;
@@ -321,6 +338,7 @@ export function useEnterpriseMap({
       popupRef.current?.remove();
       markersRef.current.forEach((marker) => marker.remove());
       markersRef.current.clear();
+      markerSignatureRef.current = '';
       destroyPluginMap(map);
       mapRef.current = null;
     };
@@ -329,16 +347,17 @@ export function useEnterpriseMap({
   useEffect(() => {
     const map = mapRef.current;
     if (map && readyRef.current) {
-      syncMarkers(map, filteredSites, allSites);
-      fitDefaultView(map);
+      syncMarkersIfChanged(map, filteredSites, allSites);
     }
   }, [allSites]);
 
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !readyRef.current) return;
-    syncMarkers(map, filteredSites, allSites);
-    if (search.trim() !== '' && filteredSites.length === 1) {
+    syncMarkersIfChanged(map, filteredSites, allSites);
+    const focusKey = search.trim() !== '' && filteredSites.length === 1
+      ? `${search.trim().toLowerCase()}:${getStoreMapKey(filteredSites[0])}` : '';
+    if (focusKey && focusKey !== lastSearchFocusRef.current) {
       const site = filteredSites[0];
       map.easeTo({
         center: [site.lon, site.lat],
@@ -346,6 +365,7 @@ export function useEnterpriseMap({
         duration: 600,
       });
     }
+    lastSearchFocusRef.current = focusKey;
   }, [allSites, filteredSites, search, statusFilter]);
 
   // Weather polygons are independent of store pins, health and location filters.

@@ -1124,7 +1124,7 @@ body.gensco-header-brand-active .logoContainer::after {
     margin-left: auto; color: #fbbf24; font-size: 8px; font-weight: 800; letter-spacing: 0.1em; white-space: nowrap;
   }
   .dp-cards {
-    display: grid; grid-template-columns: repeat(auto-fit, minmax(100px, 1fr)); gap: 8px;
+    display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px;
     padding: 7px 10px; background: #0b111c; flex-shrink: 0;
   }
   .dp-card {
@@ -1317,7 +1317,7 @@ body.gensco-header-brand-active .logoContainer::after {
     .sample-map-refresh-btn { width: 44px; min-width: 44px; }
     .sample-map-container .sample-map-timezone { max-width: 190px; gap: 4px; }
     .sample-map-timezone-current { max-width: 100px; }
-    .dp-cards { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .dp-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); }
     .store-register-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
   @media (max-width: 650px) {

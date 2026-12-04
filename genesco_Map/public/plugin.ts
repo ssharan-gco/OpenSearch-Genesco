@@ -51,7 +51,7 @@ export class SampleMapPlugin implements Plugin<SampleMapPluginSetup, SampleMapPl
     return {};
   }
 
-  public start(core: CoreStart): SampleMapPluginStart {
+  public start(_core: CoreStart): SampleMapPluginStart {
     return {};
   }
 

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { I18nProvider } from '@osd/i18n/react';
 import moment from 'moment-timezone';
 import tzLookup from 'tz-lookup';
-import { BrowserRouter as Router } from 'react-router-dom';
+import { BrowserRouter as Router, useHistory, useLocation } from 'react-router-dom';
 import { PLUGIN_ID } from '../../common';
 import { GenscoAppDeps, SiteRecord, StatusFilter } from '../lib/types';
 import { normalizeUsState, UsStateName } from '../lib/us_states';
@@ -22,6 +22,7 @@ import { BrandFilterPanel } from './BrandFilterPanel';
 import { StateFilterDropdown } from './state_filter_dropdown';
 import { RegionFilterDropdown } from './region_filter_dropdown';
 import { DetailPanel } from './detail/DetailPanel';
+import { InactiveStoreDetail } from './detail/InactiveStoreDetail';
 
 const detectSystemTimeZone = () => {
   const systemTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -30,7 +31,15 @@ const detectSystemTimeZone = () => {
 /* ================================================================
    MAIN APPLICATION
    ================================================================ */
-export const GenscoApp = ({ basename, notifications, http, navigation }: GenscoAppDeps) => {
+const GenscoAppContent = ({ notifications, http, navigation }: GenscoAppDeps) => {
+  const history = useHistory();
+  const location = useLocation();
+  const managingStores = location.pathname.replace(/\/$/, '') === '/stores';
+
+  // Store management is disabled in the UI, including direct navigation.
+  useEffect(() => {
+    if (managingStores) history.replace('/');
+  }, [managingStores, history]);
   const osSearch = useRef(createOsSearch(http)).current;
   const registerNotesClient = useRef(createRegisterNotesClient(http)).current;
   const onRegisterMetricsError = useCallback(
@@ -122,7 +131,6 @@ export const GenscoApp = ({ basename, notifications, http, navigation }: GenscoA
     };
   }, [notifications]);
 
-  const [selectedSiteId, setSelectedSiteId] = useState<string | null>(null);
   const selectedTimeWindow = useMemo(
     () => resolveTimeWindow(timeStart, timeEnd),
     [timeStart, timeEnd, detailRefreshTrigger]
@@ -139,6 +147,13 @@ export const GenscoApp = ({ basename, notifications, http, navigation }: GenscoA
     () => getSiteFilterCounts(allSites, brandFilters, search, stateFilter, regionFilter),
     [allSites, brandFilters, search, stateFilter, regionFilter]
   );
+  // An inactive-filter selection should not leave an empty map when the last
+  // inactive store is reactivated (or other filters hide every inactive site).
+  useEffect(() => {
+    if (statusFilter === 'Inactive' && !(statusCounts.Inactive > 0)) {
+      setStatusFilter('All');
+    }
+  }, [statusFilter, statusCounts.Inactive]);
 
   // Fill exactly the viewport space below the (variable-height) OSD header.
   const rootRef = useRef<HTMLDivElement>(null);
@@ -184,41 +199,65 @@ export const GenscoApp = ({ basename, notifications, http, navigation }: GenscoA
     focusedWeatherAlertId,
     weatherFocusRevision,
     onSelectSite: setSelectedSiteId,
+    enabled: !managingStores,
   });
 
-  /* ── MAP DATA ── */
+  /* ── MAP DATA: automatic polling only while the map view is active. */
   useEffect(() => {
+    if (selectedSiteId !== null || managingStores) return;
     let cancelled = false;
+    let inFlight = false;
+    let firstLoad = true;
+    let errorReported = false;
     const load = async () => {
-      setLoading(true);
+      // Do not overlap slow VictoriaMetrics requests or reset UI during polling.
+      if (cancelled || inFlight) return;
+      inFlight = true;
+      if (firstLoad && !hasLoadedMapOnceRef.current) setLoading(true);
       try {
-        const {
-          records,
-          sampleSites: sample,
-          sampleMetrics: sm,
-        } = await fetchSiteRecords(osSearch);
+        const { records, sampleSites: sample, sampleMetrics: sm } = await fetchSiteRecords(osSearch, customStoreClient);
         if (cancelled) return;
         setAllSites(records);
         setSampleSites(sample);
         setSampleMetrics(sm);
-      } catch (e: any) {
-        notifications.toasts.addError(e, { title: 'Failed to load Gensco map data' });
+        errorReported = false;
+      } catch (cause: any) {
+        if (!cancelled && !errorReported) {
+          notifications.toasts.addError(cause, { title: 'Failed to load Gensco map data' });
+          errorReported = true;
+        }
       } finally {
-        if (!cancelled) setLoading(false);
+        inFlight = false;
+        firstLoad = false;
+        if (!cancelled) {
+          hasLoadedMapOnceRef.current = true;
+          setLoading(false);
+        }
       }
     };
-    load();
+    void load();
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') void load();
+    }, DASHBOARD_AUTO_REFRESH_MS);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') void load();
+    };
+    document.addEventListener('visibilitychange', onVisible);
     return () => {
       cancelled = true;
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
     };
-  }, [osSearch, notifications]);
+  }, [osSearch, notifications, customStoreClient, selectedSiteId, managingStores]);
+
+  // Store-detail metrics and incident editors refresh ONLY on the user's manual
+  // Refresh action or when the selected range changes. Do not interrupt typing.
 
   const selectedSite = allSites.find((s) => getStoreMapKey(s) === selectedSiteId) || null;
   const usingSample = sampleSites || sampleMetrics;
 
   return (
-    <Router basename={basename}>
-      <I18nProvider>
+    <I18nProvider>
         <div
           ref={rootRef}
           style={{
@@ -238,7 +277,6 @@ export const GenscoApp = ({ basename, notifications, http, navigation }: GenscoA
 
           <div className="sample-map-container dark" style={{ flex: 1, position: 'relative' }}>
             <div id="map" ref={mapContainerRef} />
-
             {usingSample && !loading && (
               <div
                 className="float"
@@ -318,7 +356,11 @@ export const GenscoApp = ({ basename, notifications, http, navigation }: GenscoA
               </div>
             )}
 
-            {selectedSite && (
+            {selectedSite && selectedSite.active === false && (
+              <InactiveStoreDetail site={selectedSite} registerNotesClient={registerNotesClient}
+                onClose={() => setSelectedSiteId(null)} />
+            )}
+            {selectedSite && selectedSite.active !== false && (
               <DetailPanel
                 site={selectedSite}
                 timeWindow={selectedTimeWindow}
@@ -338,6 +380,11 @@ export const GenscoApp = ({ basename, notifications, http, navigation }: GenscoA
           </div>
         </div>
       </I18nProvider>
-    </Router>
   );
 };
+
+export const GenscoApp = (props: GenscoAppDeps) => (
+  <Router basename={props.basename}>
+    <GenscoAppContent {...props} />
+  </Router>
+);
