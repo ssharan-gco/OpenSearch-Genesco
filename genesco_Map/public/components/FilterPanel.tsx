@@ -40,7 +40,13 @@ const FILTERS: FilterDef[] = [
     label: 'EOD / Maintenance',
     value: 'EOD / Maintenance',
     color: '#a855f7',
-    def: 'Store is in end-of-day processing or scheduled maintenance.',
+    def: 'Store is outside its scheduled hours, in end-of-day processing, or under scheduled maintenance.',
+  },
+  {
+    label: 'Inactive Stores',
+    value: 'Inactive',
+    color: '#9ca3af',
+    def: 'Inactive locations are shown in IT only; operational health metrics are hidden.',
   },
 ];
 
@@ -61,9 +67,10 @@ export const FilterPanel = ({
   hideRegistersDown = false,
   onChange,
 }: FilterPanelProps) => {
-  const filters = hideRegistersDown
-    ? FILTERS.filter(({ value }) => value !== 'Registers Down')
-    : FILTERS;
+  const filters = FILTERS.filter(({ value }) =>
+    !(hideRegistersDown && value === 'Registers Down') &&
+    (value !== 'Inactive' || (!hideRegistersDown && (counts.Inactive || 0) > 0))
+  );
 
   return (
     <div id="filter-panel">

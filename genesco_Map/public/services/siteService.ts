@@ -5,12 +5,13 @@
 import { CFG, METRICS } from '../lib/constants';
 import { BrandCode, getBrandCode } from '../lib/brands';
 import { DASHBOARD_DEMO_SITE, sampleHealth } from '../lib/sampleData';
-import { ACTIVE_SITES } from '../lib/activeStores';
 import { normalizeUsState, UsStateName } from '../lib/us_states';
 import { getUsStateRegion, UsRegionName } from '../lib/us_regions';
+import { isOutsideStoreHours } from '../lib/storeHours';
 import { OsSearch, SiteHealth, SiteLocation, SiteRecord, SiteStatus } from '../lib/types';
 import { fetchAllStoreHealth } from './registerMetrics';
 import { instantQuery } from './victoriaMetrics';
+import { CustomStoreClient } from './customStores';
 
 export const getSiteFilterCounts = (
   sites: SiteRecord[],
@@ -45,16 +46,20 @@ export const getSiteFilterCounts = (
   return { counts, totalSites };
 };
 
-/** The Active Store Excel is authoritative for both IT and USERS map locations.
- * Locations remain available even when an OpenSearch telemetry index is empty.
- * The existing live health/metric loading and status derivation are not changed.
+/**
+ * genesco-stores is the sole authority for both IT and USERS map locations.
+ * Never fall back to static JSON: doing so would resurrect deleted records.
  */
 export const fetchSiteLocations = async (
-  _osSearch: OsSearch
-): Promise<{ sites: SiteLocation[]; sample: boolean }> => ({
-  sites: ACTIVE_SITES,
-  sample: false,
-});
+  _osSearch: OsSearch,
+  storesClient?: CustomStoreClient
+): Promise<{ sites: SiteLocation[]; sample: boolean }> => {
+  if (!storesClient) {
+    throw new Error('Indexed store catalog client is required; the static catalog is no longer a map data source');
+  }
+  const stores = await storesClient.list();
+  return { sites: stores, sample: false };
+};
 
 /**
  * Latest health for every site in 4 instant queries (one per metric).
@@ -99,23 +104,25 @@ export const fetchAllSiteHealth = async (): Promise<Map<string, SiteHealth>> => 
   return map;
 };
 
-/** Host outage takes precedence over maintenance, register outage, and resource status. */
+const applyMaintenanceStatus = (health: SiteHealth | undefined, status: SiteStatus): SiteStatus =>
+  health?.maintenance && status === 'Down' ? 'EOD / Maintenance' : status;
+
+/** EOD is shown only when the underlying store status is Down. */
 export const deriveStatus = (h: SiteHealth | undefined): SiteStatus => {
-  if (!h || h.up === null) return 'Down';
-  if (!h.up) return 'Down';
-  if (h.maintenance) return 'EOD / Maintenance';
+  if (!h || h.up === null) return applyMaintenanceStatus(h, 'Down');
+  if (!h.up) return applyMaintenanceStatus(h, 'Down');
   const registerStatuses = Object.values(h.registerStatuses || {});
   const allRegistersDown =
     registerStatuses.length > 0 &&
     registerStatuses.every((registerStatus) => registerStatus === 'Down');
   const someRegistersDown = registerStatuses.some((registerStatus) => registerStatus === 'Down');
-  if (allRegistersDown) return 'Down';
+  if (allRegistersDown) return applyMaintenanceStatus(h, 'Down');
   if (someRegistersDown) return 'Warning';
   const resourceDown =
     (h.cpu ?? 0) >= CFG.resourceDownPct ||
     (h.memory ?? 0) >= CFG.resourceDownPct ||
     (h.disk ?? 0) >= CFG.resourceDownPct;
-  if (h.registersDown || resourceDown) return 'Down';
+  if (h.registersDown || resourceDown) return applyMaintenanceStatus(h, 'Down');
   const anyServiceDown = registerStatuses.length === 0 && Object.values(h.services).some((v) => !v);
   if (anyServiceDown) return 'Warning';
   const hot =
@@ -127,10 +134,8 @@ export const deriveStatus = (h: SiteHealth | undefined): SiteStatus => {
 
 export const deriveFilterStatuses = (h: SiteHealth | undefined): SiteStatus[] => {
   const status = deriveStatus(h);
+  if (h?.maintenance && status === 'EOD / Maintenance') return [status];
   if (!h || h.up === null) return ['Down'];
-  if (h.maintenance) {
-    return [status];
-  }
   const registerStatuses = Object.values(h.registerStatuses || {});
   const anyRegisterDown =
     Boolean(h.registersDown) ||
@@ -165,9 +170,8 @@ export const deriveFilterStatuses = (h: SiteHealth | undefined): SiteStatus[] =>
 
 /** Enterprise health ignores resource thresholds and uses operational register/service signals only. */
 export const deriveEnterpriseStatus = (h: SiteHealth | undefined): SiteStatus => {
-  if (!h || h.up === null) return 'Down';
-  if (!h.up) return 'Down';
-  if (h.maintenance) return 'EOD / Maintenance';
+  if (!h || h.up === null) return applyMaintenanceStatus(h, 'Down');
+  if (!h.up) return applyMaintenanceStatus(h, 'Down');
 
   const operationalStatuses = h.operationalRegisterStatuses
     ? Object.values(h.operationalRegisterStatuses)
@@ -175,7 +179,7 @@ export const deriveEnterpriseStatus = (h: SiteHealth | undefined): SiteStatus =>
   const allRegistersDown =
     operationalStatuses.length > 0 && operationalStatuses.every((status) => status === 'Down');
   if (allRegistersDown || (!h.operationalRegisterStatuses && h.registersDown)) {
-    return 'Down';
+    return applyMaintenanceStatus(h, 'Down');
   }
   if (
     operationalStatuses.some((status) => status === 'Down') ||
@@ -194,7 +198,8 @@ export const deriveEnterpriseFilterStatuses = (h: SiteHealth | undefined): SiteS
 /** Joins locations + health. When VM returned nothing at all, sample health is used instead. */
 export const buildSiteRecords = (
   sites: SiteLocation[],
-  health: Map<string, SiteHealth>
+  health: Map<string, SiteHealth>,
+  at: Date = new Date()
 ): { records: SiteRecord[]; sampleMetrics: boolean } => {
   const sampleMetrics = health.size === 0;
   const records = sites.map((s) => {
@@ -203,11 +208,15 @@ export const buildSiteRecords = (
       sampleMetrics || (s.siteId === DASHBOARD_DEMO_SITE.siteId && !liveHealth)
         ? sampleHealth(s.siteId)
         : liveHealth || { up: null, services: {}, cpu: null, memory: null };
+    const maintenance = h.maintenance || isOutsideStoreHours(s.siteId, at);
+    const siteHealth = maintenance ? { ...h, maintenance: true } : h;
     return {
       ...s,
-      health: h,
-      status: deriveStatus(h),
-      filterStatuses: deriveFilterStatuses(h),
+      health: siteHealth,
+      // Catalog deactivation takes precedence over live telemetry and the new
+      // store-hours EOD calculation. Keep raw health available for Active sites.
+      status: s.active === false ? 'Inactive' : deriveStatus(siteHealth),
+      filterStatuses: s.active === false ? ['Inactive' as SiteStatus] : deriveFilterStatuses(siteHealth),
     };
   });
   return { records, sampleMetrics };
@@ -215,10 +224,11 @@ export const buildSiteRecords = (
 
 /** Loads the shared location and health data used by both Gensco map applications. */
 export const fetchSiteRecords = async (
-  osSearch: OsSearch
+  osSearch: OsSearch,
+  customStores?: CustomStoreClient
 ): Promise<{ records: SiteRecord[]; sampleSites: boolean; sampleMetrics: boolean }> => {
   const [{ sites, sample: sampleSites }, health] = await Promise.all([
-    fetchSiteLocations(osSearch),
+    fetchSiteLocations(osSearch, customStores),
     fetchAllSiteHealth(),
   ]);
   const { records, sampleMetrics } = buildSiteRecords(sites, health);
