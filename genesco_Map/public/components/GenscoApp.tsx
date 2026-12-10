@@ -12,9 +12,7 @@ import { resolveTimeWindow } from '../lib/timeRange';
 import { getStoreMapKey } from '../lib/storeMapKey';
 import { createOsSearch } from '../services/searchClient';
 import { createRegisterNotesClient } from '../services/registerNotes';
-import { checkStoreManagementAccess, createCustomStoreClient } from '../services/customStores';
 import { useWeatherAlerts } from '../hooks/useWeatherAlerts';
-import { DASHBOARD_AUTO_REFRESH_MS } from '../lib/autoRefresh';
 import { WeatherAlertsPanel } from './WeatherAlertsPanel';
 import { fetchSiteRecords, getSiteFilterCounts } from '../services/siteService';
 import { useGenscoMap } from '../hooks/useGenscoMap';
@@ -39,34 +37,6 @@ const GenscoAppContent = ({ notifications, http, navigation }: GenscoAppDeps) =>
   const managingStores = location.pathname.replace(/\/$/, '') === '/stores';
   const osSearch = useRef(createOsSearch(http)).current;
   const registerNotesClient = useRef(createRegisterNotesClient(http)).current;
-  const customStoreClient = useRef(createCustomStoreClient(http)).current;
-  const [canManageStores, setCanManageStores] = useState<boolean | null>(null);
-  const [storeCatalogRevision, setStoreCatalogRevision] = useState(0);
-
-  useEffect(() => {
-    let cancelled = false;
-    checkStoreManagementAccess(http)
-      .then((allowed) => {
-        if (!cancelled) setCanManageStores(allowed);
-      })
-      .catch((cause) => {
-        if (!cancelled) {
-          setCanManageStores(false);
-          const error = cause instanceof Error ? cause : new Error(String(cause));
-          notifications.toasts.addError(error, {
-            title: 'Unable to verify store management access',
-          });
-        }
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [http, notifications]);
-
-  useEffect(() => {
-    if (managingStores && canManageStores === false) history.replace('/');
-  }, [canManageStores, managingStores, history]);
-
   const onRegisterMetricsError = useCallback(
     (error: Error) =>
       notifications.toasts.addError(error, { title: 'Failed to load live register metrics' }),
@@ -82,14 +52,12 @@ const GenscoAppContent = ({ notifications, http, navigation }: GenscoAppDeps) =>
   const [stateFilter, setStateFilter] = useState<UsStateName | null>(null);
   const [regionFilter, setRegionFilter] = useState<UsRegionName | null>(null);
   const [search, setSearch] = useState('');
-  const [selectedSiteId, setSelectedSiteId] = useState<string | null>(null);
-  const hasLoadedMapOnceRef = useRef(false);
   const {
     alerts: weatherAlerts,
     loading: weatherLoading,
     error: weatherError,
     refresh: refreshWeather,
-  } = useWeatherAlerts(osSearch, selectedSiteId === null && !managingStores);
+  } = useWeatherAlerts(osSearch);
   const [showWeatherAlerts, setShowWeatherAlerts] = useState(false);
   const [focusedWeatherAlertId, setFocusedWeatherAlertId] = useState<string | null>(null);
   const [weatherFocusRevision, setWeatherFocusRevision] = useState(0);
@@ -383,29 +351,18 @@ const GenscoAppContent = ({ notifications, http, navigation }: GenscoAppDeps) =>
               </div>
             </div>
 
-            <div className="genesco-it-bottom-left-stack">
-              {canManageStores && (
-                <button
-                  type="button"
-                  className="genesco-custom-launch"
-                  onClick={() => history.push('/stores')}
-                >
-                  Manage Stores
-                </button>
-              )}
-              <WeatherAlertsPanel
-                alerts={weatherAlerts}
-                loading={weatherLoading}
-                error={weatherError}
-                visible={showWeatherAlerts}
-                onVisibleChange={setShowWeatherAlerts}
-                onRefresh={refreshWeather}
-                onFocus={(alert) => {
-                  setFocusedWeatherAlertId(alert.id);
-                  setWeatherFocusRevision((current) => current + 1);
-                }}
-              />
-            </div>
+            <WeatherAlertsPanel
+              alerts={weatherAlerts}
+              loading={weatherLoading}
+              error={weatherError}
+              visible={showWeatherAlerts}
+              onVisibleChange={setShowWeatherAlerts}
+              onRefresh={refreshWeather}
+              onFocus={(alert) => {
+                setFocusedWeatherAlertId(alert.id);
+                setWeatherFocusRevision((current) => current + 1);
+              }}
+            />
 
             <div className="float" id="top-right-stack">
               <BrandFilterPanel

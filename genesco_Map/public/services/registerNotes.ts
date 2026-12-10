@@ -12,7 +12,7 @@ export interface RegisterNote {
 
 export type RegisterNotes = Record<string, RegisterNote>;
 export interface RegisterNotesClient {
-  readStore: (storeId: string, skipRecovery?: boolean) => Promise<RegisterNotes>;
+  readStore: (storeId: string) => Promise<RegisterNotes>;
   save: (storeId: string, registerId: string, incidentNumber: string, comment: string) => Promise<RegisterNote | null>;
 }
 
@@ -27,7 +27,7 @@ export const normalizeNoteRegisterId = (registerId: string) => {
 
 /** Same-origin OSD API; the server uses the current authenticated OpenSearch user. */
 export const createRegisterNotesClient = (http: CoreStart['http']): RegisterNotesClient => ({
-  async readStore(storeId, skipRecovery = false) {
+  async readStore(storeId) {
     const key = encodeURIComponent(normalizeNoteStoreId(storeId));
     const result = await http.get<{ notes: RegisterNote[] }>(`/api/genesco_map/register_notes/${key}`);
     const notes: RegisterNotes = {};
@@ -41,7 +41,7 @@ export const createRegisterNotesClient = (http: CoreStart['http']): RegisterNote
     // once it is observed in VictoriaMetrics history the old incident note
     // must never be displayed for a later outage.
     const recoveryWindow = noteRecoveryWindow(notes, Date.now());
-    if (recoveryWindow && !skipRecovery) {
+    if (recoveryWindow) {
       try {
         const dashboard = await fetchStoreRegisterDashboard(normalizeNoteStoreId(storeId), recoveryWindow);
         const recovered = notesWithObservedRecovery(notes, dashboard);

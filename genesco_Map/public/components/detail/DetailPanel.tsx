@@ -234,8 +234,6 @@ export const DetailPanel = ({
   const [registerNotes, setRegisterNotes] = useState<RegisterNotes>({});
   const [registerNotesError, setRegisterNotesError] = useState('');
   const notesRevisionRef = useRef(0);
-  const lastDashboardStoreRef = useRef<string | null>(null);
-  const lastVersionsStoreRef = useRef<string | null>(null);
   useEffect(() => {
     let cancelled = false;
     let loadingNotes = false;
@@ -261,11 +259,12 @@ export const DetailPanel = ({
         loadingNotes = false;
       }
     };
-    void refreshNotes();
-    // No automatic refresh on the detail page: polling could overwrite an
-    // incident editor while someone is typing. Manual Refresh rechecks recovery.
-    return () => { cancelled = true; };
-  }, [site.siteId, registerNotesClient, refreshToken]);
+    refreshNotes();
+    // Detect recoveries while this detail page remains open, without changing
+    // any existing register-health refresh or selected historical time range.
+    const timer = window.setInterval(refreshNotes, 60_000);
+    return () => { cancelled = true; window.clearInterval(timer); };
+  }, [site.siteId, registerNotesClient]);
 
   const saveRegisterNote = async (registerId: string, incidentNumber: string, statusUpdate: string) => {
     const note = await registerNotesClient.save(site.siteId, registerId, incidentNumber, statusUpdate);
@@ -680,7 +679,7 @@ export const DetailPanel = ({
                       </div>
                       <div className="store-register-health">
                         <div className="register-comment-status-row">
-                          {(register.status === 'Degraded' || register.status === 'Down' || register.status === 'No data') && (
+                          {(register.status === 'Degraded' || register.status === 'Down') && (
                             <RegisterNoteEditor
                               registerId={register.id}
                               note={registerNotes[normalizeNoteRegisterId(register.id)]}
