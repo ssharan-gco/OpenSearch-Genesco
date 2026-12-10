@@ -202,7 +202,7 @@ export const buildSiteRecords = (
   at: Date = new Date()
 ): { records: SiteRecord[]; sampleMetrics: boolean } => {
   const sampleMetrics = health.size === 0;
-  const records = sites.map((s) => {
+  const records = sites.filter((s) => s.active !== false).map((s) => {
     const liveHealth = health.get(s.siteId);
     const h =
       sampleMetrics || (s.siteId === DASHBOARD_DEMO_SITE.siteId && !liveHealth)
@@ -213,10 +213,8 @@ export const buildSiteRecords = (
     return {
       ...s,
       health: siteHealth,
-      // Catalog deactivation takes precedence over live telemetry and the new
-      // store-hours EOD calculation. Keep raw health available for Active sites.
-      status: s.active === false ? 'Inactive' : deriveStatus(siteHealth),
-      filterStatuses: s.active === false ? ['Inactive' as SiteStatus] : deriveFilterStatuses(siteHealth),
+      status: deriveStatus(siteHealth),
+      filterStatuses: deriveFilterStatuses(siteHealth),
     };
   });
   return { records, sampleMetrics };

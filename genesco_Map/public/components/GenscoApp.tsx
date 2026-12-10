@@ -24,7 +24,6 @@ import { BrandFilterPanel } from './BrandFilterPanel';
 import { StateFilterDropdown } from './state_filter_dropdown';
 import { RegionFilterDropdown } from './region_filter_dropdown';
 import { DetailPanel } from './detail/DetailPanel';
-import { InactiveStoreDetail } from './detail/InactiveStoreDetail';
 import { CustomStoreManager } from './CustomStoreManager';
 
 const detectSystemTimeZone = () => {
@@ -175,13 +174,6 @@ const GenscoAppContent = ({ notifications, http, navigation }: GenscoAppDeps) =>
     () => getSiteFilterCounts(allSites, brandFilters, search, stateFilter, regionFilter),
     [allSites, brandFilters, search, stateFilter, regionFilter]
   );
-  // An inactive-filter selection should not leave an empty map when the last
-  // inactive store is reactivated (or other filters hide every inactive site).
-  useEffect(() => {
-    if (statusFilter === 'Inactive' && !(statusCounts.Inactive > 0)) {
-      setStatusFilter('All');
-    }
-  }, [statusFilter, statusCounts.Inactive]);
 
   // Fill exactly the viewport space below the (variable-height) OSD header.
   const rootRef = useRef<HTMLDivElement>(null);
@@ -437,11 +429,7 @@ const GenscoAppContent = ({ notifications, http, navigation }: GenscoAppDeps) =>
               </div>
             )}
 
-            {selectedSite && selectedSite.active === false && (
-              <InactiveStoreDetail site={selectedSite} registerNotesClient={registerNotesClient}
-                onClose={() => setSelectedSiteId(null)} />
-            )}
-            {selectedSite && selectedSite.active !== false && (
+            {selectedSite && (
               <DetailPanel
                 site={selectedSite}
                 timeWindow={selectedTimeWindow}

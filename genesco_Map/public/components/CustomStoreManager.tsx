@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { BRANDS, BrandCode } from '../lib/brands';
-import { filterCatalogStores, getCatalogBrandLabel, pageCatalogStores, STORE_CATALOG_PAGE_SIZE } from '../lib/storeCatalogTable';
+import { filterCatalogStores, getCatalogBrandLabel, pageCatalogStores, STORE_CATALOG_PAGE_SIZE, StoreCatalogStatus } from '../lib/storeCatalogTable';
 import { CustomStore, CustomStoreClient, StoreFields } from '../services/customStores';
 
 type FormFields = {
@@ -57,6 +57,7 @@ export function CustomStoreManager({
   const [listSearch, setListSearch] = useState('');
   const [brandFilter, setBrandFilter] = useState<BrandCode | 'all' | 'other'>('all');
   const [stateFilter, setStateFilter] = useState('all');
+  const [statusFilter, setStatusFilter] = useState<StoreCatalogStatus>('all');
   const [confirmId, setConfirmId] = useState<string | null>(null);
   const [page, setPage] = useState(1);
 
@@ -86,7 +87,8 @@ export function CustomStoreManager({
     search: listSearch,
     brand: brandFilter,
     state: stateFilter,
-  }), [stores, listSearch, brandFilter, stateFilter]);
+    status: statusFilter,
+  }), [stores, listSearch, brandFilter, stateFilter, statusFilter]);
 
   const { pageCount, currentPage, firstIndex, pageStores, pageNumbers } =
     pageCatalogStores(matchingStores, page);
@@ -236,7 +238,7 @@ export function CustomStoreManager({
                   <span><strong>{form.active ? 'Active store' : 'Inactive store'}</strong>
                     <small>{form.active
                       ? 'Store appears normally on both IT and USERS maps.'
-                      : 'Grey pin and store-only incident view in IT; hidden completely from USERS.'}</small>
+                      : 'Hidden from both IT and USERS dashboards. Available in Manage Stores for reactivation.'}</small>
                   </span>
                 </label>
               )}
@@ -268,6 +270,14 @@ export function CustomStoreManager({
                   <select value={stateFilter} onChange={(event) => { setStateFilter(event.target.value); setPage(1); setConfirmId(null); }}>
                     <option value="all">All states</option>
                     {availableStates.map((state) => <option key={state} value={state}>{state}</option>)}
+                  </select>
+                </label>
+                <label className="genesco-custom-list-select">
+                  <span>Status</span>
+                  <select value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value as StoreCatalogStatus); setPage(1); setConfirmId(null); }}>
+                    <option value="all">All stores</option>
+                    <option value="active">Active</option>
+                    <option value="inactive">Inactive</option>
                   </select>
                 </label>
                 <button type="button" disabled={busy || loading} onClick={() => void reloadList()}>

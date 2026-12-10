@@ -11,6 +11,8 @@ be reached by panning. Clicking an enterprise pin opens a compact popup with the
 status, resource readings, and service health.
 
 Users with the `Business_Users` role see only **Business View** in the sidenav.
+Inspect the signed-in user's assignments with `GET /api/genesco_map/current_user_roles`; the
+response includes `roles` and `backend_roles`.
 
 Store locations are read from OpenSearch and current health from VictoriaMetrics. If either
 backend is unavailable, the view identifies when sample locations or health are being shown.
