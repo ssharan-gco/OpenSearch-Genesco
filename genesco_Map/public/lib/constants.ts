@@ -52,7 +52,6 @@ export const STATUS_COLORS: { [key: string]: string } = {
   Warning: '#e0a030',
   'Registers Down': '#ec4899',
   'EOD / Maintenance': '#a855f7',
-  Inactive: '#9ca3af',
 };
 
 export const getColor = (s: string) => STATUS_COLORS[s] || STATUS_COLORS.Down;

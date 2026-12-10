@@ -9,7 +9,7 @@ interface BrandFilterPanelProps {
 
 export const BrandFilterPanel = ({ selectedBrands, counts, onChange }: BrandFilterPanelProps) => (
   <div id="brand-filter-panel">
-    <div id="brand-filter-title">Filter by Brand</div>
+    <div id="brand-filter-title">Filter by Division</div>
     <div className="brand-filter-buttons">
       {BRANDS.map(({ code, label }) => {
         const active = selectedBrands.has(code);

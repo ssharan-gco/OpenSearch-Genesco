@@ -1,7 +1,7 @@
 import { CoreStart } from '../../../../src/core/public';
 import { NavigationPublicPluginStart } from '../../../../src/plugins/navigation/public';
 
-export type SiteStatus = 'Up' | 'Down' | 'Warning' | 'Registers Down' | 'EOD / Maintenance' | 'Inactive';
+export type SiteStatus = 'Up' | 'Down' | 'Warning' | 'Registers Down' | 'EOD / Maintenance';
 export type StatusFilter = 'All' | SiteStatus;
 
 /** Store location metadata from the genesco-stores index. */
