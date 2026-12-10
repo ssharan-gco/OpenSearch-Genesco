@@ -42,12 +42,6 @@ const FILTERS: FilterDef[] = [
     color: '#a855f7',
     def: 'Store is outside its scheduled hours, in end-of-day processing, or under scheduled maintenance.',
   },
-  {
-    label: 'Inactive Stores',
-    value: 'Inactive',
-    color: '#9ca3af',
-    def: 'Inactive locations are shown in IT only; operational health metrics are hidden.',
-  },
 ];
 
 interface FilterPanelProps {
@@ -68,8 +62,7 @@ export const FilterPanel = ({
   onChange,
 }: FilterPanelProps) => {
   const filters = FILTERS.filter(({ value }) =>
-    !(hideRegistersDown && value === 'Registers Down') &&
-    (value !== 'Inactive' || (!hideRegistersDown && (counts.Inactive || 0) > 0))
+    !(hideRegistersDown && value === 'Registers Down')
   );
 
   return (

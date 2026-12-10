@@ -3,10 +3,13 @@ import type { CustomStore } from '../services/customStores';
 
 export const STORE_CATALOG_PAGE_SIZE = 10;
 
+export type StoreCatalogStatus = 'all' | 'active' | 'inactive';
+
 export interface StoreCatalogFilters {
   search: string;
   brand: BrandCode | 'all' | 'other';
   state: string;
+  status: StoreCatalogStatus;
 }
 
 /** Brand is derived for display/filtering; no extra field is written to OpenSearch. */
@@ -21,6 +24,8 @@ export const filterCatalogStores = (stores: CustomStore[], filters: StoreCatalog
     const brand = getBrandCode(store);
     if (filters.brand !== 'all' && (filters.brand === 'other' ? brand !== null : brand !== filters.brand)) return false;
     if (filters.state !== 'all' && store.state.toUpperCase() !== filters.state) return false;
+    if (filters.status === 'active' && store.active === false) return false;
+    if (filters.status === 'inactive' && store.active !== false) return false;
     return !query || [
       store.recordId, store.siteId, store.name, store.address, store.city, store.state,
       store.zip, store.lat, store.lon, store.origin, store.createdAt, store.updatedAt,

@@ -22,7 +22,7 @@ import { BrandFilterPanel } from './BrandFilterPanel';
 import { StateFilterDropdown } from './state_filter_dropdown';
 import { RegionFilterDropdown } from './region_filter_dropdown';
 import { DetailPanel } from './detail/DetailPanel';
-import { InactiveStoreDetail } from './detail/InactiveStoreDetail';
+import { CustomStoreManager } from './CustomStoreManager';
 
 const detectSystemTimeZone = () => {
   const systemTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -35,11 +35,6 @@ const GenscoAppContent = ({ notifications, http, navigation }: GenscoAppDeps) =>
   const history = useHistory();
   const location = useLocation();
   const managingStores = location.pathname.replace(/\/$/, '') === '/stores';
-
-  // Store management is disabled in the UI, including direct navigation.
-  useEffect(() => {
-    if (managingStores) history.replace('/');
-  }, [managingStores, history]);
   const osSearch = useRef(createOsSearch(http)).current;
   const registerNotesClient = useRef(createRegisterNotesClient(http)).current;
   const onRegisterMetricsError = useCallback(
@@ -147,13 +142,6 @@ const GenscoAppContent = ({ notifications, http, navigation }: GenscoAppDeps) =>
     () => getSiteFilterCounts(allSites, brandFilters, search, stateFilter, regionFilter),
     [allSites, brandFilters, search, stateFilter, regionFilter]
   );
-  // An inactive-filter selection should not leave an empty map when the last
-  // inactive store is reactivated (or other filters hide every inactive site).
-  useEffect(() => {
-    if (statusFilter === 'Inactive' && !(statusCounts.Inactive > 0)) {
-      setStatusFilter('All');
-    }
-  }, [statusFilter, statusCounts.Inactive]);
 
   // Fill exactly the viewport space below the (variable-height) OSD header.
   const rootRef = useRef<HTMLDivElement>(null);
@@ -248,13 +236,55 @@ const GenscoAppContent = ({ notifications, http, navigation }: GenscoAppDeps) =>
       window.clearInterval(timer);
       document.removeEventListener('visibilitychange', onVisible);
     };
-  }, [osSearch, notifications, customStoreClient, selectedSiteId, managingStores]);
+  }, [
+    osSearch,
+    notifications,
+    customStoreClient,
+    selectedSiteId,
+    managingStores,
+    storeCatalogRevision,
+  ]);
 
   // Store-detail metrics and incident editors refresh ONLY on the user's manual
   // Refresh action or when the selected range changes. Do not interrupt typing.
 
   const selectedSite = allSites.find((s) => getStoreMapKey(s) === selectedSiteId) || null;
   const usingSample = sampleSites || sampleMetrics;
+
+  if (managingStores) {
+    return (
+      <I18nProvider>
+        <div
+          ref={rootRef}
+          style={{
+            display: 'flex',
+            flexDirection: 'column',
+            width: '100%',
+            height: rootHeight,
+            minHeight: 0,
+            overflow: 'hidden',
+          }}
+        >
+          <navigation.ui.TopNavMenu
+            appName={PLUGIN_ID}
+            showSearchBar={false}
+            useDefaultBehaviors={true}
+          />
+          {canManageStores ? (
+            <CustomStoreManager
+              client={customStoreClient}
+              onChanged={() => setStoreCatalogRevision((revision) => revision + 1)}
+              onBack={() => history.replace('/')}
+            />
+          ) : canManageStores === null ? (
+            <main className="genesco-store-page" role="status">
+              Checking store management access…
+            </main>
+          ) : null}
+        </div>
+      </I18nProvider>
+    );
+  }
 
   return (
     <I18nProvider>
@@ -356,11 +386,7 @@ const GenscoAppContent = ({ notifications, http, navigation }: GenscoAppDeps) =>
               </div>
             )}
 
-            {selectedSite && selectedSite.active === false && (
-              <InactiveStoreDetail site={selectedSite} registerNotesClient={registerNotesClient}
-                onClose={() => setSelectedSiteId(null)} />
-            )}
-            {selectedSite && selectedSite.active !== false && (
+            {selectedSite && (
               <DetailPanel
                 site={selectedSite}
                 timeWindow={selectedTimeWindow}

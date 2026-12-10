@@ -1,7 +1,11 @@
 import { randomBytes } from 'crypto';
 import { schema } from '@osd/config-schema';
 import { IRouter } from '../../../../src/core/server';
-import { canCurrentUserManageStores } from '../storeAdmin';
+import {
+  canCurrentUserManageStores,
+  currentUserHasRole,
+  getCurrentUserRoleInfo,
+} from '../storeAdmin';
 
 /** The store catalog is the ONLY live source for map locations in DEV/PROD. */
 const STORES_INDEX = 'genesco-stores';
@@ -71,11 +75,30 @@ const ensureCatalog = async (client: any) => {
 };
 const apiError = (response: any, action: string, error: any) => {
   const code = codeOf(error);
-  const statusCode = [400, 403, 404, 409, 503].includes(code) ? code : 502;
+  const statusCode = [400, 401, 403, 404, 409, 503].includes(code) ? code : 502;
   return response.customError({ statusCode, body: `${action}: ${messageOf(error)}` });
 };
 
 export function registerCustomStoresRoutes(router: IRouter) {
+  router.get(
+    { path: '/api/genesco_map/current_user_roles', validate: false },
+    async (context, _request, response) => {
+      try {
+        return response.ok({ body: await getCurrentUserRoleInfo(context) });
+      } catch (error) {
+        return apiError(response, 'Unable to retrieve current user roles', error);
+      }
+    }
+  );
+
+  router.get(
+    { path: '/api/genesco_map/navigation_access', validate: false },
+    async (context, _request, response) =>
+      response.ok({
+        body: { isBusinessUser: await currentUserHasRole(context, 'Business_Users') },
+      })
+  );
+
   // The map can read store records normally; only the signed-in admin can open
   // the management UI or invoke store mutations. Do not trust client-side roles.
   router.get(

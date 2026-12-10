@@ -51,7 +51,51 @@ export class SampleMapPlugin implements Plugin<SampleMapPluginSetup, SampleMapPl
     return {};
   }
 
-  public start(_core: CoreStart): SampleMapPluginStart {
+  public async start(core: CoreStart): Promise<SampleMapPluginStart> {
+    try {
+      const { isBusinessUser } = await core.http.get<{ isBusinessUser: boolean }>(
+        '/api/genesco_map/navigation_access'
+      );
+      if (typeof isBusinessUser !== 'boolean') {
+        throw new Error('Invalid map navigation access response');
+      }
+
+      const navLinks = core.chrome.navLinks.getAll();
+      if (!navLinks.some((link) => link.id === ENTERPRISE_APP_ID)) {
+        throw new Error('Business View navigation link is not registered');
+      }
+
+      if (isBusinessUser) {
+        let failedLinkId: string | undefined;
+        navLinks.forEach((link) => {
+          const updated = core.chrome.navLinks.update(link.id, {
+            hidden: link.id !== ENTERPRISE_APP_ID,
+          });
+          if (!updated && !failedLinkId) failedLinkId = link.id;
+        });
+        if (failedLinkId) {
+          throw new Error(`Unable to update navigation link "${failedLinkId}"`);
+        }
+      }
+    } catch (cause) {
+      const isLoginPage = window.location.pathname.endsWith('/app/login');
+      const isUnauthorized =
+        typeof cause === 'object' &&
+        cause !== null &&
+        'response' in cause &&
+        typeof cause.response === 'object' &&
+        cause.response !== null &&
+        'status' in cause.response &&
+        cause.response.status === 401;
+
+      if (!isLoginPage || !isUnauthorized) {
+        core.notifications.toasts.addError(
+          cause instanceof Error ? cause : new Error(String(cause)),
+          { title: 'Unable to apply sidenav access' }
+        );
+      }
+    }
+
     return {};
   }
 
